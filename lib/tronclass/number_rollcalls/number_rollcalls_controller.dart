@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:get/get.dart';
 import 'package:pure_dart_extensions/pure_dart_extensions.dart';
 import 'package:tronclass/common/toast.dart';
@@ -22,8 +20,6 @@ class NumberRollcallsController extends GetxController {
   var currentState = RollcallState.input.obs;
   var successTime = ''.obs;
   var successCode = ''.obs;
-  var isBruteForcing = false.obs;
-  var bruteForceAttempts = 0.obs;
   final maxLength = 4;
 
   NumberRollcallsController({required this.rollcallId});
@@ -73,67 +69,8 @@ class NumberRollcallsController extends GetxController {
     }
   }
 
-  Future<void> bruteForceSignCodes() async {
-    if (isBruteForcing.value) return;
-
-    resetToInputState();
-    isBruteForcing.value = true;
-    bruteForceAttempts.value = 0;
-
-    const int maxCode = 10000; // 0000-9999
-    const int windowSize = 100;
-    int currentIndex = 0;
-    var found = false;
-    var abort = false;
-    String? lastErrorMessage;
+  Future<bool> _performSignRequest(String inputCode) async {
     final deviceId = Uuid().v4();
-
-    Future<void> worker() async {
-      while (true) {
-        if (found || abort) break;
-        final int index = currentIndex;
-        if (index >= maxCode) break;
-        currentIndex++;
-        final candidate = index.toString().padLeft(4, '0');
-
-        bool attemptSuccess = false;
-        try {
-          attemptSuccess = await _performSignRequest(candidate,
-              deviceIdOverride: deviceId);
-        } catch (e) {
-          lastErrorMessage ??= e.toString();
-          abort = true;
-          break;
-        } finally {
-          bruteForceAttempts.value++;
-        }
-
-        if (attemptSuccess && !found) {
-          found = true;
-          toastSuccess0('已自动匹配签到码 $candidate');
-          showSuccessState(code: candidate);
-          break;
-        }
-      }
-    }
-
-    final workerCount = math.min(windowSize, maxCode);
-    await Future.wait(List.generate(workerCount, (_) => worker()));
-
-    isBruteForcing.value = false;
-
-    if (!found) {
-      final message = abort
-          ? '一键签到失败，请稍后再试'
-          : '一键签到失败，未匹配到正确签到码';
-      toastFailure0(message);
-      showFailureState(message);
-    }
-  }
-
-  Future<bool> _performSignRequest(String inputCode,
-      {String? deviceIdOverride}) async {
-    final deviceId = deviceIdOverride ?? Uuid().v4();
     final response = await TronClassService.signNumber(
         ChangkeClient.instance.dio,
         rollcallId: rollcallId.toString(),

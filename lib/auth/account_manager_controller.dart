@@ -31,6 +31,11 @@ class AccountManagerController extends GetxController {
     loadAccounts();
   }
 
+  Future<void> updateNote(String username, String note) async {
+    await SavedAccountStorage.updateNote(username, note);
+    if (!isClosed) loadAccounts();
+  }
+
   Future<void> loginWithAccount(SavedAccount account) async {
     isProcessing.value = true;
     final password = SavedAccountStorage.decryptPassword(account);

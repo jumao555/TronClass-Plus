@@ -10,12 +10,14 @@ class SavedAccount {
   final String encryptedPassword;
   final String iv;
   final DateTime updatedAt;
+  final String note;
 
   SavedAccount({
     required this.username,
     required this.encryptedPassword,
     required this.iv,
     required this.updatedAt,
+    this.note = '',
   });
 
   Map<String, dynamic> toMap() {
@@ -24,6 +26,7 @@ class SavedAccount {
       'encryptedPassword': encryptedPassword,
       'iv': iv,
       'updatedAt': updatedAt.toIso8601String(),
+      if (note.isNotEmpty) 'note': note,
     };
   }
 
@@ -32,6 +35,7 @@ class SavedAccount {
       username: map['username'] as String,
       encryptedPassword: map['encryptedPassword'] as String,
       iv: map['iv'] as String,
+      note: map['note'] is String ? (map['note'] as String).trim() : '',
       updatedAt:
           DateTime.tryParse(map['updatedAt'] as String? ?? '') ??
           DateTime.fromMillisecondsSinceEpoch(0),
@@ -86,8 +90,12 @@ class SavedAccountStorage {
   static Future<void> upsertAccount({
     required String username,
     required String password,
+    String? note,
   }) async {
     final accounts = loadAccounts();
+    final index = accounts.indexWhere(
+      (account) => account.username == username,
+    );
     final ivBytes = _randomBytes(_ivLength);
     final iv = encrypt.IV(ivBytes);
     final encrypted = _buildEncrypter().encrypt(password, iv: iv);
@@ -97,10 +105,28 @@ class SavedAccountStorage {
       encryptedPassword: encrypted.base64,
       iv: base64Encode(ivBytes),
       updatedAt: DateTime.now(),
+      note: note?.trim() ?? (index < 0 ? '' : accounts[index].note),
     );
 
     accounts.removeWhere((element) => element.username == username);
     accounts.insert(0, updated);
+    await _persist(accounts);
+  }
+
+  static Future<void> updateNote(String username, String note) async {
+    final accounts = loadAccounts();
+    final index = accounts.indexWhere(
+      (account) => account.username == username,
+    );
+    if (index < 0) return;
+    final account = accounts[index];
+    accounts[index] = SavedAccount(
+      username: account.username,
+      encryptedPassword: account.encryptedPassword,
+      iv: account.iv,
+      updatedAt: account.updatedAt,
+      note: note.trim(),
+    );
     await _persist(accounts);
   }
 

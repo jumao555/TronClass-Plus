@@ -12,6 +12,7 @@ import 'package:tronclass/auth/account_manager_page.dart';
 import 'package:tronclass/auth/login_page.dart';
 import 'package:tronclass/auth/login_controller.dart';
 import 'package:tronclass/auth/login_diagnostics.dart';
+import 'package:tronclass/auth/saved_account_storage.dart';
 import 'package:tronclass/data/changke_client.dart';
 import 'package:tronclass/data/get_storage.dart';
 import 'package:tronclass/data/school_config.dart';
@@ -445,4 +446,188 @@ void main() {
       client.casDio.close(force: true);
     },
   );
+
+  test(
+    'optional notes work with old accounts and survive password updates',
+    () async {
+      const username = 'legacy-user';
+      await SavedAccountStorage.upsertAccount(
+        username: username,
+        password: 'old-password',
+      );
+      final legacy = SavedAccountStorage.loadAccounts().single;
+      expect(legacy.toMap(), isNot(contains('note')));
+      expect(legacy.note, isEmpty);
+
+      await SavedAccountStorage.updateNote(username, '  常用账号  ');
+      final edited = SavedAccountStorage.loadAccounts().single;
+      expect(edited.note, '常用账号');
+      expect(edited.encryptedPassword, legacy.encryptedPassword);
+      expect(edited.iv, legacy.iv);
+      expect(edited.updatedAt, legacy.updatedAt);
+
+      await SavedAccountStorage.upsertAccount(
+        username: username,
+        password: 'new-password',
+      );
+      final refreshed = SavedAccountStorage.loadAccounts().single;
+      expect(refreshed.note, '常用账号');
+      expect(SavedAccountStorage.decryptPassword(refreshed), 'new-password');
+
+      await SavedAccountStorage.updateNote(username, '  ');
+      expect(SavedAccountStorage.loadAccounts().single.note, isEmpty);
+      await SavedAccountStorage.removeAccount(username);
+    },
+  );
+
+  testWidgets(
+    'account manager can add, cancel editing, and clear a prominent note',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 568);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      const username = 'manager-test-user';
+      await tester.runAsync(() async {
+        await SavedAccountStorage.upsertAccount(
+          username: username,
+          password: 'test-password',
+        );
+        await getStorage.write(GetStorageKeys.lastLoginUsername, username);
+      });
+      await tester.pumpWidget(loginHost());
+      Get.toNamed(AppRoute.accountManagerPage);
+      await tester.pumpAndSettle();
+      Future<void> chooseNote(String label) async {
+        await tester.tap(find.byTooltip('账号操作'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(label));
+        await tester.pumpAndSettle();
+      }
+
+      await chooseNote('添加备注');
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextFormField), '我的常用账号');
+      await tester.tap(find.text('保存'));
+      await tester.pumpAndSettle();
+      final tile = tester.widget<ListTile>(find.byType(ListTile));
+      final note = tester.widget<Text>(find.text('我的常用账号'));
+      expect(note.style?.fontWeight, FontWeight.w600);
+      expect(((tile.subtitle as Column).children.first as Text).data, username);
+      expect(find.text('当前'), findsOneWidget);
+
+      await chooseNote('编辑备注');
+      await tester.pumpAndSettle();
+      expect(find.text('我的常用账号'), findsNWidgets(2));
+      await tester.enterText(find.byType(TextFormField), '不保存');
+      await tester.tap(find.text('取消'));
+      await tester.pumpAndSettle();
+      expect(find.text('我的常用账号'), findsOneWidget);
+
+      await chooseNote('编辑备注');
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextFormField), '   ');
+      await tester.tap(find.text('保存'));
+      await tester.pumpAndSettle();
+      expect(find.text(username), findsOneWidget);
+      expect(SavedAccountStorage.loadAccounts().single.note, isEmpty);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.runAsync(() async {
+        await SavedAccountStorage.removeAccount(username);
+        await getStorage.remove(GetStorageKeys.lastLoginUsername);
+      });
+    },
+  );
+
+  for (final note in ['', '  测试备注  ']) {
+    testWidgets('new account login saves an optional note: "$note"', (
+      tester,
+    ) async {
+      const username = 'new-note-user';
+      final client = ChangkeClient.getInstance(username: username);
+      final adapter = _DelayedPortalAdapter();
+      final originalAdapter = client.dio.httpClientAdapter;
+      final originalInterceptors = client.dio.interceptors.toList();
+      client.dio.httpClientAdapter = adapter;
+      client.dio.interceptors.clear();
+      addTearDown(() {
+        client.dio.httpClientAdapter = originalAdapter;
+        client.dio.interceptors.clear(keepImplyContentTypeInterceptor: false);
+        client.dio.interceptors.addAll(originalInterceptors);
+      });
+      await tester.runAsync(() async {
+        await getStorage.write(
+          GetStorageKeys.lastLoginUsername,
+          'different-user',
+        );
+        await client.cookieJar.saveFromResponse(
+          Uri.parse(SchoolConfig.portalUrl),
+          [
+            Cookie('session', 'fake-session'),
+            Cookie('role_token', 'fake-role'),
+          ],
+        );
+      });
+      await tester.pumpWidget(loginHost());
+      Get.toNamed(AppRoute.accountManagerPage);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('添加账号'));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<TextFormField>(find.byType(TextFormField).first)
+            .controller!
+            .text,
+        isEmpty,
+      );
+      await tester.enterText(find.byType(TextFormField).first, username);
+      await tester.enterText(find.byType(TextFormField).last, 'test-password');
+      if (note.isNotEmpty) {
+        await tester.ensureVisible(find.byTooltip('添加备注'));
+        await tester.tap(find.byTooltip('添加备注'));
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.widgetWithText(TextFormField, '备注（选填）'),
+          note,
+        );
+        await tester.tap(find.text('保存'));
+        await tester.pumpAndSettle();
+        expect(find.text(note.trim()), findsOneWidget);
+      }
+      final controller = tester
+          .state<GetBuilderState<LoginController>>(
+            find.byType(GetBuilder<LoginController>),
+          )
+          .controller!;
+      FToast().init(tester.element(find.byType(LoginPage)));
+      late Future<void> login;
+      await tester.runAsync(() async {
+        login = controller.submit();
+        await adapter.started.future.timeout(const Duration(seconds: 5));
+      });
+      await tester.runAsync(() async {
+        adapter.response.complete(
+          ResponseBody.fromString('<html>Portal</html>', 200),
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      });
+      await tester.pumpAndSettle();
+      await tester.runAsync(() => login.timeout(const Duration(seconds: 5)));
+      FToast().removeQueuedCustomToasts();
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pumpAndSettle();
+      expect(find.byType(LoginPage), findsNothing);
+      final saved = SavedAccountStorage.loadAccounts().single;
+      expect(saved.username, username);
+      expect(saved.note, note.trim());
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.runAsync(() async {
+        await SavedAccountStorage.removeAccount(username);
+        await getStorage.remove(GetStorageKeys.lastLoginUsername);
+      });
+    });
+  }
 }

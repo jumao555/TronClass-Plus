@@ -14,7 +14,11 @@ import 'package:tronclass/data/get_storage.dart';
 import 'package:tronclass/data/service/login.dart';
 
 class LoginController extends GetxController {
-  LoginController({this.initialUsername, this.initialPassword});
+  LoginController({
+    this.initialUsername,
+    this.initialPassword,
+    this.addingAccount = false,
+  });
 
   final formKey = GlobalKey<FormState>();
   final usernameController = TextEditingController();
@@ -25,9 +29,11 @@ class LoginController extends GetxController {
   final passwordErrorCount = 0.obs;
   final suppressPasswordError = true.obs;
   final isFirstLoginAttempt = true.obs;
+  final accountNote = ''.obs;
 
   final String? initialUsername;
   final String? initialPassword;
+  final bool addingAccount;
   Route<dynamic>? _loginRoute;
 
   bool get _isCurrentPage => !isClosed && _loginRoute?.isCurrent == true;
@@ -37,7 +43,9 @@ class LoginController extends GetxController {
     super.onInit();
     final savedUsername =
         initialUsername ??
-        getStorage.read<String>(GetStorageKeys.lastLoginUsername);
+        (addingAccount
+            ? null
+            : getStorage.read<String>(GetStorageKeys.lastLoginUsername));
     if (savedUsername?.isNotEmpty ?? false) {
       usernameController.text = savedUsername!;
       ChangkeClient.getInstance(username: savedUsername);
@@ -61,6 +69,7 @@ class LoginController extends GetxController {
     isSubmitting.value = true;
     final username = usernameController.text.trim();
     final password = passwordController.text;
+    final note = accountNote.value;
     final client = ChangkeClient.getInstance(username: username);
     final attemptLimit = isFirstLoginAttempt.value ? 3 : 1;
     isFirstLoginAttempt.value = false;
@@ -96,6 +105,7 @@ class LoginController extends GetxController {
       await SavedAccountStorage.upsertAccount(
         username: username,
         password: password,
+        note: addingAccount && note.isNotEmpty ? note : null,
       );
       await getStorage.write(GetStorageKeys.lastLoginUsername, username);
       await getStorage.write(GetStorageKeys.isCleanWebSession, true);

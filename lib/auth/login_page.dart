@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'package:tronclass/auth/account_note_dialog.dart';
 import 'package:tronclass/auth/login_controller.dart';
 import 'package:tronclass/auth/login_error_history_dialog.dart';
 import 'package:tronclass/routes.dart';
@@ -32,6 +33,7 @@ class LoginPage extends StatelessWidget {
   Widget build(BuildContext context) {
     String? initialUsername;
     String? initialPassword;
+    var addingAccount = false;
     final args = Get.arguments;
     if (args is String) {
       initialUsername = args;
@@ -39,6 +41,7 @@ class LoginPage extends StatelessWidget {
       final map = Map<String, dynamic>.from(args);
       final user = map['username'];
       final pass = map['password'];
+      addingAccount = map['addingAccount'] == true;
       if (user is String) initialUsername = user;
       if (pass is String) initialPassword = pass;
     }
@@ -50,11 +53,12 @@ class LoginPage extends StatelessWidget {
       init: LoginController(
         initialUsername: initialUsername,
         initialPassword: initialPassword,
+        addingAccount: addingAccount,
       ),
       builder: (controller) {
         return Scaffold(
           appBar: AppBar(
-            title: const Text('登录'),
+            title: Text(addingAccount ? '添加账号' : '登录'),
             actions: [
               Obx(
                 () => IconButton(
@@ -204,6 +208,39 @@ class LoginPage extends StatelessWidget {
                             },
                           ),
                         ),
+                        if (addingAccount) ...[
+                          const SizedBox(height: 12),
+                          Obx(() {
+                            final note = controller.accountNote.value;
+                            return ListTile(
+                              contentPadding: EdgeInsets.zero,
+                              leading: IconButton(
+                                tooltip: note.isEmpty ? '添加备注' : '编辑备注',
+                                icon: const Icon(Icons.edit_outlined),
+                                onPressed: controller.isSubmitting.value
+                                    ? null
+                                    : () async {
+                                        final value = await showDialog<String>(
+                                          context: context,
+                                          builder: (_) => AccountNoteDialog(
+                                            initialNote: note,
+                                          ),
+                                        );
+                                        if (value != null &&
+                                            context.mounted &&
+                                            !controller.isClosed) {
+                                          controller.accountNote.value = value;
+                                        }
+                                      },
+                              ),
+                              title: Text(
+                                note.isEmpty ? '备注（选填）' : note,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            );
+                          }),
+                        ],
                         const SizedBox(height: 24),
                         Obx(
                           () => ElevatedButton(

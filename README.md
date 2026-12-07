@@ -10,7 +10,7 @@
 
 [查看版本说明和全部下载](https://github.com/jumao555/TronClass-Plus/releases)
 
-当前提供应用版本 **1.4.2**，包含重邮登录适配、登录红屏修复、扫码错误诊断、GitHub 问题反馈入口，以及登录报错历史。
+当前提供应用版本 **1.4.3**。数字签到已移除一键试码，只保留手动输入签到码；添加或管理账号时可选填本地备注。
 适用于 Android ARM64 手机，为调试签名安装包。下载 APK 后在手机上按系统提示安装即可，无需连接 Android Studio。
 
 ## 项目来源
@@ -31,19 +31,21 @@
 | 登录页兼容 | 扩展登录页面中 AES 加密参数的读取方式，兼容不同输入框、元信息及脚本中的盐值字段。 |
 | 登录红屏修复 | 为每个登录页隔离控制器及表单 Key；验证码输入框随弹窗销毁，避免提前释放；页面退出后停止相关界面更新和路由操作，取消短信倒计时。 |
 | 登录流程 | 将认证重试与登录成功后的保存、界面操作分开，避免界面或本地保存异常再次触发密码提交；取消验证码输入时结束本次流程。 |
+| 账号备注 | 添加账号时可选填备注，已保存账号可在管理页编辑或清空。备注只存本机，填写后优先显示备注，认证码显示在下方。 |
+| 数字签到 | 移除一键签到按钮和自动试码逻辑，保留手动输入 4 位签到码。 |
 | 登录报错历史 | 登录页右上角可查看最近 10 次异常记录，支持复制和清空，重启后仍可查看；中途出现 401、随后重试成功也会保留记录。只增加诊断，不调整认证或签到逻辑。 |
 | 扫码错误处理 | 正确区分 JSON、文本及登录网页响应，避免将字符串直接转换成 JSON 对象；区分登录失效、请求被拒绝、网络超时和二维码过期等情况。 |
 | 手机端诊断 | 失败页提供“查看错误详情”和“复制诊断信息”；扫码页右上角可查看当前账号最近一次失败记录，无需连接 Android Studio。 |
 | 诊断脱敏 | 不记录密码、Cookie、二维码正文或 URL 查询参数值；隐藏点名 ID 和不在白名单中的服务端消息，并移除原来的二维码原文日志。 |
 | 登录页文案与反馈 | 账号输入框统一显示“统一认证码”，删除原来的桂电初始密码提示；右下角增加小字“反馈问题”，打开本仓库的新建 Issue 页面。 |
 | Android 构建 | 调整为 Gradle 8.13，配置 Maven 镜像，将 Gradle 堆内存上限设为 3 GB、并发任务数设为 2，降低本地构建的内存压力。 |
-| 回归测试 | 新增登录页状态隔离、验证码弹窗关闭、延迟响应、错误响应解析、诊断脱敏、详情复制、反馈链接及登录历史等测试；当前相关回归测试共 39 项。 |
+| 回归测试 | 覆盖登录生命周期、验证码、错误诊断、反馈链接、账号备注和数字签到手动输入。 |
 
 ## 功能与验证范围
 
 - 统一认证登录、账号保存及切换。
 - 扫描课堂二维码并提交签到结果。
-- 保留原项目的数字签到、雷达点名和 Web 门户入口。
+- 手动输入数字签到码，保留雷达点名和 Web 门户入口。
 - 手机端查看、复制和回看最近一次扫码错误详情。
 - 手机端查看、复制及清空最近 10 次登录异常记录。
 
@@ -124,10 +126,10 @@ flutter build apk --debug --target-platform android-arm64
 
 ## 回归测试
 
-运行本次适配与修复相关的 39 项测试：
+运行本次适配与修复相关的 44 项测试：
 
 ```bash
-flutter test test/portal_login_test.dart test/login_lifecycle_test.dart test/login_dialogs_test.dart test/login_diagnostics_test.dart test/login_error_history_dialog_test.dart test/qr_sign_diagnostics_test.dart test/qr_sign_diagnostics_dialog_test.dart
+flutter test test/portal_login_test.dart test/login_lifecycle_test.dart test/login_dialogs_test.dart test/login_diagnostics_test.dart test/login_error_history_dialog_test.dart test/qr_sign_diagnostics_test.dart test/qr_sign_diagnostics_dialog_test.dart test/number_rollcalls_page_test.dart
 ```
 
 测试使用模拟请求和界面环境，不需要真实账号，也不会向学校提交签到或发送短信。
